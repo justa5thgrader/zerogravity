@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Zero Gravity Website</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #000;
+            color: #fff;
+            font-family: Arial, sans-serif;
+        }
+        #input-container {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            z-index: 1000;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            border-radius: 10px;
+        }
+        #url-input {
+            width: 300px;
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 5px;
+            border: none;
+        }
+        #submit-btn {
+            padding: 10px 20px;
+            cursor: pointer;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+        .floating-element {
+            position: absolute;
+            cursor: grab;
+            user-select: none;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 5px;
+            padding: 5px;
+            color: white;
+            max-width: 300px;
+            max-height: 300px;
+            overflow: hidden;
+            backdrop-filter: blur(5px);
+        }
+        .floating-element:active {
+            cursor: grabbing;
+        }
+        #loading {
+            display: none;
+            color: #4CAF50;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div id="input-container">
+        <input type="text" id="url-input" placeholder="Enter website URL (e.g., https://example.com)">
+        <button id="submit-btn">Make it Float!</button>
+        <div id="loading">Loading website elements...</div>
+    </div>
+
+    <script>
+        let elements = [];
+
+        class FloatingElement {
+            constructor(element) {
+                this.element = element;
+                this.x = Math.random() * (window.innerWidth - 200);
+                this.y = Math.random() * (window.innerHeight - 200);
+                this.velocityX = (Math.random() - 0.5) * 2;
+                this.velocityY = (Math.random() - 0.5) * 2;
+                this.rotation = Math.random() * 360;
+                this.rotationSpeed = (Math.random() - 0.5);
+                this.dragging = false;
+                this.dragStartX = 0;
+                this.dragStartY = 0;
+                this.lastX = 0;
+                this.lastY = 0;
+
+                this.element.style.transform = `translate(${this.x}px, ${this.y}px) rotate(${this.rotation}deg)`;
+                this.setupDragging();
+            }
+
+            setupDragging() {
+                this.element.addEventListener('mousedown', (e) => {
+                    this.dragging = true;
+                    this.dragStartX = e.clientX - this.x;
+                    this.dragStartY = e.clientY - this.y;
+                    this.velocityX = 0;
+                    this.velocityY = 0;
+                    this.lastX = this.x;
+                    this.lastY = this.y;
+                });
+
+                window.addEventListener('mousemove', (e) => {
+                    if (this.dragging) {
+                        this.x = e.clientX - this.dragStartX;
+                        this.y = e.clientY - this.dragStartY;
+                        this.element.style.transform = `translate(${this.x}px, ${this.y}px) rotate(${this.rotation}deg)`;
+                    }
+                });
+
+                window.addEventListener('mouseup', (e) => {
+                    if (this.dragging) {
+                        this.dragging = false;
+                        this.velocityX = (this.x - this.lastX) * 0.2;
+                        this.velocityY = (this.y - this.lastY) * 0.2;
+                    }
+                });
+            }
+
+            update() {
+                if (!this.dragging) {
+                    this.velocityX *= 0.99;
+                    this.velocityY *= 0.99;
+                    this.x += this.velocityX;
+                    this.y += this.velocityY;
+                    this.rotation += this.rotationSpeed;
+
+                    // Bounce off walls
+                    if (this.x < 0 || this.x > window.innerWidth - 200) {
+                        this.velocityX *= -0.8;
+                        this.x = this.x < 0 ? 0 : window.innerWidth - 200;
+                    }
+                    if (this.y < 0 || this.y > window.innerHeight - 200) {
+                        this.velocityY *= -0.8;
+                        this.y = this.y < 0 ? 0 : window.innerHeight - 200;
+                    }
+
+                    this.element.style.transform = `translate(${this.x}px, ${this.y}px) rotate(${this.rotation}deg)`;
+                }
+            }
+        }
+
+        function animate() {
+            elements.forEach(element => element.update());
+            requestAnimationFrame(animate);
+        }
+
+        document.getElementById('submit-btn').addEventListener('click', async () => {
+            const url = document.getElementById('url-input').value.trim();
+            if (!url) return;
+
+            const loading = document.getElementById('loading');
+            loading.style.display = 'block';
+
+            try {
+                const response = await fetch(`http://localhost:3000/proxy?url=${encodeURIComponent(url)}`);
+                const html = await response.text();
+                
+                // Clear existing elements
+                elements.forEach(el => el.element.remove());
+                elements = [];
+
+                // Parse the HTML
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(html, 'text/html');
+
+                // Extract text content from various elements
+                const textElements = doc.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, span, a');
+                textElements.forEach(el => {
+                    if (el.textContent.trim()) {
+                        const floatingEl = document.createElement('div');
+                        floatingEl.className = 'floating-element';
+                        floatingEl.textContent = el.textContent.trim();
+                        document.body.appendChild(floatingEl);
+                        elements.push(new FloatingElement(floatingEl));
+                    }
+                });
+
+                // Extract images
+                const images = doc.querySelectorAll('img');
+                images.forEach(img => {
+                    if (img.src) {
+                        const floatingEl = document.createElement('img');
+                        floatingEl.className = 'floating-element';
+                        floatingEl.src = img.src;
+                        floatingEl.style.maxWidth = '200px';
+                        document.body.appendChild(floatingEl);
+                        elements.push(new FloatingElement(floatingEl));
+                    }
+                });
+
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Error loading website. Make sure the URL is correct and the website is accessible.');
+            }
+
+            loading.style.display = 'none';
+        });
+
+        animate();
+    </script>
+</body>
+</html>
